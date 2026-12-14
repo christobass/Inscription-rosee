@@ -62,3 +62,14 @@ table{min-width:550px}.bar input{width:100%}
 
 /* Le lien de retour reste disponible dans l’espace organisateur. */
 nav #link:not([href="#"]){display:none}
+
+.staff{width:min(590px,94vw);max-height:90svh;border:0;border-radius:18px;padding:26px;color:#341f2c;overflow-wrap:anywhere}
+.staff::backdrop{background:#28192288}
+.staff select{width:100%;margin-top:8px}
+.staff .member{border-top:1px solid var(--line);padding:16px 0;line-height:1.7}
+.staff .bar,#partage{display:flex;justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0}
+.staff .bar:first-child{justify-content:space-between}
+.staff .outline{font-size:13px;padding:9px}
+.staff [role=status]{color:#833b10;font-weight:700}
+#history{margin:18px 0}
+#history summary{cursor:pointer;font-weight:700;padding:10px 0}
