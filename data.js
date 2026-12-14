@@ -41,3 +41,5 @@ export async function login(email,password){
  if(error)throw Error('Connexion impossible. Vérifiez vos identifiants.')
 }
 export const logout=()=>db?.auth.signOut({scope:'local'})
+
+export {db, rpc}
