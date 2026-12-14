@@ -1,3 +1,5 @@
+import {activate,manage} from './equipe'
+import {rpc} from './data'
 import {billet} from './billet'
 import '@fontsource-variable/manrope/index.css'
 import '@fontsource/eb-garamond/latin-600.css'
@@ -20,6 +22,7 @@ ${event.where?'<div>'+icon(MapPin)+esc(event.where)+'</div>':''}
 </div></aside>`
 const error='<div role="alert"></div>'
 const report=e=>{if($('[role=alert]'))$('[role=alert]').textContent=e.message}
+let timer
 let stop=()=>{},version=0
 $('footer').textContent=demo?'Mode démo · Données sur ce navigateur uniquement · Utilisez des informations fictives.':event.title
 function panel(html){main.className='';main.innerHTML=art+'<section>'+html+'</section>'}
@@ -61,6 +64,8 @@ function connect(){
  submit(async({email,password},v)=>{await login(email,password);if(v===version)route()})
 }
 async function route(){
+ clearInterval(timer)
+ document.querySelector('dialog.staff')?.close()
  stop()
  const v=++version, admin=location.hash==='#equipe'
  $('#link').href=admin?'#':'#equipe'
@@ -71,30 +76,63 @@ async function route(){
  if(v!==version)return
  main.className='admin'
  main.innerHTML=`<section><div class="bar"><h2>Accueil des participants</h2>${demo?'':'<button class="outline" id="exit">'+icon(LogOut)+' Déconnexion</button>'}</div>
- <div class="bar"><button id="scan">${icon(ScanLine)} Scanner un QR code</button><a class="outline" href="#">Nouvelle inscription</a></div>
+ <div class="bar" id="tools"><button id="scan">${icon(ScanLine)} Scanner un QR code</button><a class="outline" href="#">Nouvelle inscription</a></div>
  ${error}<div id="result" role="status"></div><div id="camera" hidden><video muted playsinline></video><button class="plain">Fermer la caméra</button></div>
  <hr><div class="bar"><h3>${icon(Users)} Participants</h3><button class="outline" id="reload">${icon(RefreshCw)} Actualiser</button></div>
  <div class="bar"><input type="search" placeholder="Nom, prénom ou numéro" aria-label="Recherche"><select aria-label="Statut"><option>Tous</option><option>Présents</option><option>Non pointés</option></select><button class="outline" id="csv">${icon(Download)} Exporter en CSV</button></div>
- <p id="count"></p><div class="scroll"><table><thead><tr><th>Nom et prénom</th><th>WhatsApp</th><th>Inscription</th><th>Entrée</th></tr></thead><tbody></tbody></table></div></section>`
+ <small>Actualisation automatique toutes les 15 secondes</small><p id="count">Chargement…</p><details id="history"><summary>Historique des pointages</summary><div class="scroll"><table><thead><tr><th>Entrée (GMT)</th><th>Participant</th><th>Pointé par</th></tr></thead><tbody id="events"></tbody></table></div></details><div class="scroll"><table><thead><tr><th>Nom et prénom</th><th>WhatsApp</th><th>Inscription</th><th>Entrée</th></tr></thead><tbody id="people"></tbody></table></div></section>`
  if($('#exit'))$('#exit').onclick=async()=>{stop();await logout();route()}
  let rows=[],filtered=[],request=0
  const clean=s=>s.normalize('NFD').replace(/[\u0300-\u036f\s]/g,'').toLowerCase()
  function render(){
+ const events=rows.filter(r=>r.entree).sort((a,b)=>Date.parse(b.entree)-Date.parse(a.entree))
+ $('#events').innerHTML=events.map(r=>`<tr><td>${stamp(r.entree)}</td><td>${esc(r.nom+' '+r.prenom)}</td><td>${esc(r.par||'Non renseigné')}</td></tr>`).join('')||'<tr><td colspan="3">Aucun pointage</td></tr>'
  const q=clean($('input').value),status=$('select').selectedIndex
  filtered=rows.filter(r=>(!status||status===(r.entree?1:2))&&[r.nom+r.prenom,r.prenom+r.nom,r.tel].some(x=>clean(x).includes(q)))
  $('#count').textContent=filtered.length+' résultat(s) · '+rows.filter(r=>r.entree).length+' entrée(s) sur '+rows.length+' inscrit(s)'
- $('tbody').innerHTML=filtered.map((r,i)=>`<tr><td>${esc(r.nom+' '+r.prenom)}</td><td>${esc(r.tel)}</td><td>${stamp(r.inscrit)}</td><td>${r.entree?stamp(r.entree):'<button class="outline" data-index="'+i+'">Pointer</button>'}</td></tr>`).join('')
+ $('#people').innerHTML=filtered.map((r,i)=>`<tr><td>${esc(r.nom+' '+r.prenom)}</td><td>${esc(r.tel)}</td><td>${stamp(r.inscrit)}</td><td>${r.entree?stamp(r.entree):'<button class="outline" data-index="'+i+'">Pointer</button>'}</td></tr>`).join('')
  }
+ let issue=false
  async function refresh(){
  const j=++request
- try{const data=await list();if(v===version&&j===request){rows=data;render()}}
- catch(e){if(v===version){rows=[];render();report(e)}}
+ try{
+ const access=demo?'admin':await rpc('mon_acces')
+ if(v!==version||j!==request)return
+ if(access==='refuse')throw Error('Ce compte n’est pas autorisé. Contactez le super administrateur ou déconnectez-vous pour changer de compte.')
+ if(access==='super'&&!$('#team')){
+   $('#tools').insertAdjacentHTML('beforeend','<button id="team" class="outline">Administrateurs</button>')
+   $('#team').onclick=()=>{stop();manage()}
+ }else if(access!=='super'){
+   $('#team')?.remove()
+   $('dialog.staff')?.close()
+ }
+ const data=await list()
+ if(v!==version||j!==request)return
+ if(issue)$('[role=alert]').textContent=''
+ issue=false
+ rows=data
+ render()
+ for(const el of [$('#csv'),$('input'),$('select')])el.disabled=false
+ if(cam.hidden)$('#scan').disabled=false
+ }catch(e){
+ if(v!==version||j!==request)return
+ issue=true
+ stop()
+ $('#team')?.remove()
+ $('dialog.staff')?.close()
+ rows=[]
+ render()
+ $('#result').textContent=''
+ $('#count').textContent='Liste indisponible'
+ for(const el of [$('#csv'),$('input'),$('select'),$('#scan')])el.disabled=true
+ report(e)
+ }
  }
  $('input').oninput=$('select').onchange=render
  $('#reload').onclick=()=>{$('[role=alert]').textContent='';refresh()}
  $('#csv').onclick=()=>{
  const excel=x=>'"'+(/^[\s]*[=+@-]/.test(x)?"'":'')+x.replaceAll('"','""')+'"'
- const csv=[['Nom','Prénom','WhatsApp','Inscription (GMT)','Entrée (GMT)','Statut'],...filtered.map(r=>[r.nom,r.prenom,r.tel,stamp(r.inscrit),stamp(r.entree),r.entree?'Présent':'Non pointé'])].map(row=>row.map(excel).join(';')).join('\r\n')
+ const csv=[['Nom','Prénom','WhatsApp','Inscription (GMT)','Entrée (GMT)','Statut','Pointé par'],...filtered.map(r=>[r.nom,r.prenom,r.tel,stamp(r.inscrit),stamp(r.entree),r.entree?'Présent':'Non pointé',r.par||''])].map(row=>row.map(excel).join(';')).join('\r\n')
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));a.download='hermon-2027.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
  async function point(id){
@@ -109,7 +147,7 @@ async function route(){
  await refresh()
  }catch(e){box.textContent='';if(v===version)report(e)}
  }
- $('tbody').onclick=e=>{
+ $('#people').onclick=e=>{
  const r=filtered[e.target.closest('button')?.dataset.index]
  if(r&&confirm('Valider l’entrée de '+r.prenom+' '+r.nom+' ?'))point(r.id)
  }
@@ -138,6 +176,11 @@ async function route(){
  }catch{if(a===active){stop();report(Error('Caméra indisponible. Autorisez son accès en HTTPS ou recherchez la personne dans la liste.'))}}
  }
  await refresh()
+ if(v===version)timer=setInterval(()=>{if(!document.hidden)refresh()},15000)
 }
-window.onhashchange=route
-route()
+async function start(){
+ try{if(!await activate(panel,submit))await route()}
+ catch{panel('<h2>Lien indisponible</h2><a href="#equipe">Se connecter</a>')}
+ window.onhashchange=route
+}
+start()
