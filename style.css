@@ -59,3 +59,6 @@ section,.admin section{padding:24px 20px}h2{font-size:31px}p{font-size:14px;marg
 label{margin-bottom:14px}.field{height:46px}form button{margin-top:20px}
 table{min-width:550px}.bar input{width:100%}
 }
+
+/* Le lien de retour reste disponible dans l’espace organisateur. */
+nav #link:not([href="#"]){display:none}
